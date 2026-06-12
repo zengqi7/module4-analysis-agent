@@ -1,0 +1,10 @@
+.gocache/
+.gomodcache/
+server.exe
+*.exe
+.env
+*.log
+.claude/
+tmp-*
+server.out
+server.err

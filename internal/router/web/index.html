@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>模块四分析控制台</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <section class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow">DLP 模块四</p>
+          <h1>分析智能体控制台</h1>
+          <p class="lead">
+            面向分析人员的告警分析工作台。可直接查询模块三写入的
+            <code>alert_logs</code> 数据，生成调查报告，并持续跟踪历史输出。
+          </p>
+          <div class="hero-rail" aria-label="工作台亮点">
+            <div class="hero-pill">
+              <strong>先提问题，再看结构化结果</strong>
+              <span>自然语言问题会被解析为安全只读查询，并输出摘要、图表、表格与报告。</span>
+            </div>
+            <div class="hero-pill">
+              <strong>与模块三直接接库</strong>
+              <span>原生读取 <code>alert_logs</code>、<code>whitelist_rules</code>、<code>false_positive_library</code>，无需额外中转接口。</span>
+            </div>
+            <div class="hero-pill">
+              <strong>异步报告可追踪</strong>
+              <span>大查询可以后台生成，状态可轮询；服务关闭时也不会把任务永久卡在运行中。</span>
+            </div>
+          </div>
+        </div>
+
+        <aside class="hero-card">
+          <div class="card-head">
+            <h2>访问设置</h2>
+            <span>鉴权与脱敏预览</span>
+          </div>
+          <label>
+            <span>管理员令牌</span>
+            <input id="adminToken" placeholder="除非 allow_anonymous=true，否则必须填写" autocomplete="off" />
+          </label>
+          <label>
+            <span>脱敏预览角色</span>
+            <select id="role">
+              <option value="admin">管理员</option>
+              <option value="analyst" selected>分析员</option>
+              <option value="viewer">查看者</option>
+            </select>
+          </label>
+          <p class="helper-copy">这里的角色只用于预览字段脱敏效果，真实访问控制仍由 Bearer Token 决定。</p>
+          <button id="refreshReports" type="button" class="secondary">刷新报告历史</button>
+        </aside>
+      </section>
+
+      <section class="overview" aria-label="工作区概览">
+        <article class="metric-card">
+          <span>当前会话</span>
+          <strong id="overviewSession">自动生成</strong>
+          <small>每次请求都会默认带上当前会话标识</small>
+        </article>
+        <article class="metric-card">
+          <span>历史数量</span>
+          <strong id="overviewHistory">0</strong>
+          <small>当前已加载的报告历史条数</small>
+        </article>
+        <article class="metric-card">
+          <span>最近查询类型</span>
+          <strong id="overviewQueryType">空闲</strong>
+          <small>最近一次返回的 intent.query_type</small>
+        </article>
+        <article class="metric-card">
+          <span>当前行数</span>
+          <strong id="overviewRows">0</strong>
+          <small>当前表格中展示的结果行数</small>
+        </article>
+      </section>
+
+      <section class="grid">
+        <article class="panel panel-query">
+          <div class="panel-head">
+            <div>
+              <h2>发起分析</h2>
+              <span>POST /api/analysis/query | /report | /report/async</span>
+            </div>
+            <div class="status-block">
+              <span id="status">空闲</span>
+              <small id="statusDetail">准备接收分析请求</small>
+            </div>
+          </div>
+
+          <label>
+            <span>问题</span>
+            <textarea id="question" rows="5">最近7天哪个部门敏感文件外发最多？</textarea>
+          </label>
+
+          <div class="chip-section">
+            <span class="section-label">试试这样问</span>
+            <div class="chip-row" id="exampleChips">
+              <button type="button" class="chip" data-question="最近7天哪个部门敏感文件外发最多？">部门敏感外发排行</button>
+              <button type="button" class="chip" data-question="查看最近一个月高风险事件趋势">高风险趋势</button>
+              <button type="button" class="chip" data-question="查看最近一个月误报趋势">误报趋势</button>
+              <button type="button" class="chip" data-question="查看当前白名单规则">白名单规则</button>
+              <button type="button" class="chip" data-question="chrome.exe 最近30天上传统计">进程上传统计</button>
+            </div>
+          </div>
+
+          <div class="chip-section">
+            <span class="section-label">快速范围</span>
+            <div class="chip-row" id="scopeChips">
+              <button type="button" class="chip subtle" data-prefix="最近24小时">最近24小时</button>
+              <button type="button" class="chip subtle" data-prefix="最近7天">最近7天</button>
+              <button type="button" class="chip subtle" data-prefix="最近30天">最近30天</button>
+              <button type="button" class="chip subtle" data-prefix="本月">本月</button>
+            </div>
+          </div>
+
+          <div class="query-grid">
+            <label>
+              <span>返回行数上限</span>
+              <input id="limit" type="number" min="1" max="100" value="20" />
+            </label>
+
+            <details class="advanced-panel">
+              <summary>高级请求字段</summary>
+              <div class="advanced-body">
+                <label>
+                  <span>会话 ID</span>
+                  <div class="inline-field">
+                    <input id="sessionId" autocomplete="off" />
+                    <button id="regenSession" type="button" class="secondary">重新生成</button>
+                  </div>
+                </label>
+                <p class="helper-copy">页面会自动生成一个会话 ID，用于历史报告归组；通常不需要手工填写。</p>
+              </div>
+            </details>
+          </div>
+
+          <div class="action-stack">
+            <div class="actions">
+              <button id="runQuery" type="button">分析数据</button>
+              <button id="runReport" type="button" class="secondary">立即生成报告</button>
+              <button id="runReportAsync" type="button" class="secondary">后台生成报告</button>
+            </div>
+            <p class="helper-copy">
+              “分析数据”只返回当前结果；“立即生成报告”会同步生成并入库；“后台生成报告”适合较慢查询，并支持状态轮询。
+            </p>
+          </div>
+        </article>
+
+        <article class="panel panel-output">
+          <div class="panel-head">
+            <div>
+              <h2>分析输出</h2>
+              <span>通过标签页查看，避免结果堆叠</span>
+            </div>
+            <div class="actions compact">
+              <button id="exportCsv" type="button" class="secondary">导出 CSV</button>
+            </div>
+          </div>
+
+          <div class="tab-bar" role="tablist" aria-label="分析输出标签页">
+            <button type="button" class="tab is-active" data-tab="summary" aria-selected="true">摘要</button>
+            <button type="button" class="tab" data-tab="charts" aria-selected="false">图表</button>
+            <button type="button" class="tab" data-tab="table" aria-selected="false">表格</button>
+            <button type="button" class="tab" data-tab="report" aria-selected="false">报告</button>
+            <button type="button" class="tab" data-tab="debug" aria-selected="false">调试</button>
+          </div>
+
+          <section class="tab-panel is-active" data-tab-panel="summary">
+            <div class="summary" id="summary"></div>
+          </section>
+
+          <section class="tab-panel" data-tab-panel="charts">
+            <div class="charts" id="charts"></div>
+          </section>
+
+          <section class="tab-panel" data-tab-panel="table">
+            <div class="table-wrap">
+              <table id="resultTable">
+                <thead></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="tab-panel report-panel" data-tab-panel="report">
+            <div class="report-columns">
+              <pre id="reportMarkdown">等待 Markdown 报告预览。</pre>
+              <iframe id="reportHtmlFrame" class="report-frame" title="HTML 报告预览"></iframe>
+            </div>
+          </section>
+
+          <section class="tab-panel" data-tab-panel="debug">
+            <pre id="rawOutput">等待请求执行。</pre>
+          </section>
+        </article>
+      </section>
+
+      <section class="grid lower">
+        <article class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>报告历史</h2>
+              <span>支持搜索、分页、导出、删除</span>
+            </div>
+            <div class="history-controls">
+              <label class="inline-label">
+                <span>搜索</span>
+                <input id="historySearch" placeholder="按查询文本或报告类型搜索" autocomplete="off" />
+              </label>
+              <label class="inline-label short">
+                <span>每页条数</span>
+                <select id="historyPageSize">
+                  <option value="5">5</option>
+                  <option value="10" selected>10</option>
+                  <option value="20">20</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div class="history-footer">
+            <button id="historyPrev" type="button" class="secondary">上一页</button>
+            <span id="historyPageInfo">第 1 / 1 页</span>
+            <button id="historyNext" type="button" class="secondary">下一页</button>
+          </div>
+
+          <div id="reportList" class="report-list"></div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>报告详情</h2>
+              <span>GET /api/analysis/reports/:id</span>
+            </div>
+          </div>
+          <pre id="reportDetail">请从左侧选择一份报告，以查看详情载荷。</pre>
+        </article>
+      </section>
+    </main>
+    <script src="/app.js"></script>
+  </body>
+</html>

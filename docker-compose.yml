@@ -1,0 +1,24 @@
+version: "3.9"
+
+services:
+  module4-analysis-agent:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: module4-analysis-agent
+    ports:
+      - "9091:9091"
+    environment:
+      CONFIG_PATH: /app/config-analysis.yaml
+      MYSQL_HOST: ${MYSQL_HOST:-host.docker.internal}
+      MYSQL_PORT: ${MYSQL_PORT:-3306}
+      MYSQL_USER: ${MYSQL_USER:-dlp_user}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-change-me}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-dlp_agent}
+      ANALYSIS_ADMIN_TOKEN: ${ANALYSIS_ADMIN_TOKEN:-change-me-before-production}
+      ANALYSIS_ALLOW_ANONYMOUS: ${ANALYSIS_ALLOW_ANONYMOUS:-false}
+      LLM_PROVIDER: ${LLM_PROVIDER:-noop}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+    restart: unless-stopped
